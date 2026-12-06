@@ -67,3 +67,39 @@ class MemoryTest {
         assertEquals(listOf("Name is Sam"), mem.notes().map { it.text })
     }
 }
+
+class ManualNoteTest {
+    @Test
+    fun manualNoteFollowsTheSameRules() {
+        val clock = MutableClock()
+        val store = InMemorySecureStore()
+        val mem = MemoryManager(store, clock)
+
+        assertEquals(MemoryManager.AddResult.ADDED, mem.addManual("  I prefer   short answers  "))
+        assertEquals(listOf("I prefer short answers"), mem.notes().map { it.text })
+        assertTrue(store.read(MemoryManager.FILE) != null) // saved through the encrypted store
+        assertEquals(MemoryManager.AddResult.EMPTY, mem.addManual("   "))
+        assertEquals(MemoryManager.AddResult.DUPLICATE, mem.addManual("i prefer short answers"))
+        assertEquals(MemoryManager.MAX_NOTE_LENGTH, run { mem.addManual("x".repeat(500)); mem.notes().last().text.length })
+
+        // Used as context for the AI.
+        assertTrue(mem.promptContext().contains("User: I prefer short answers"))
+
+        // Deletable on its own, ids stay unique.
+        assertEquals(2, mem.notes().map { it.id }.distinct().size)
+        mem.delete(mem.notes().first().id)
+        assertEquals(1, mem.notes().size)
+
+        // Expires after 30 days.
+        clock.time += 31L * 24 * 3600 * 1000
+        assertTrue(mem.notes().isEmpty())
+    }
+
+    @Test
+    fun clearAllRemovesManualNotes() {
+        val mem = MemoryManager(InMemorySecureStore(), MutableClock())
+        mem.addManual("My cat is called Milo")
+        mem.clearAll()
+        assertTrue(mem.notes().isEmpty())
+    }
+}

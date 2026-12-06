@@ -75,8 +75,11 @@
 
     <!-- Memory screen -->
     <string name="memory_title">Memory</string>
-    <string name="memory_info">The AI only remembers facts you approved. Each note is deleted automatically after 30 days.</string>
+    <string name="memory_info">The AI only remembers facts you approved or added yourself. Each note is deleted automatically after 30 days.</string>
     <string name="memory_empty">The AI does not remember anything about you.</string>
     <string name="memory_saved_on">Saved %1$s</string>
     <string name="delete_note">Delete note</string>
+    <string name="add_note_hint">Add something the AI should remember</string>
+    <string name="add_note">Add note</string>
+    <string name="note_duplicate">The AI already remembers this.</string>
 </resources>

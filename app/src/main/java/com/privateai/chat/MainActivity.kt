@@ -79,6 +79,7 @@ import com.privateai.chat.core.Busy
 import com.privateai.chat.core.ChatEffect
 import com.privateai.chat.core.ChatMessage
 import com.privateai.chat.core.LocationPermission
+import com.privateai.chat.core.MemoryManager
 import com.privateai.chat.core.ModelCatalog
 import com.privateai.chat.core.ModelChoice
 import com.privateai.chat.core.Role as ChatRole
@@ -491,6 +492,8 @@ private fun MemoryScreen(vm: ChatViewModel, onBack: () -> Unit) {
             item {
                 Text(stringResource(R.string.memory_info), style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(12.dp))
+                AddNoteRow(onAdd = vm::addMemory)
+                Spacer(Modifier.height(12.dp))
                 if (notes.isEmpty()) Text(stringResource(R.string.memory_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             items(notes, key = { it.id }) { note ->
@@ -513,3 +516,35 @@ private fun MemoryScreen(vm: ChatViewModel, onBack: () -> Unit) {
     }
 }
 
+
+@Composable
+private fun AddNoteRow(onAdd: (String) -> MemoryManager.AddResult) {
+    var text by rememberSaveable { mutableStateOf("") }
+    var duplicate by remember { mutableStateOf(false) }
+    Column {
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it.take(MemoryManager.MAX_NOTE_LENGTH); duplicate = false },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text(stringResource(R.string.add_note_hint)) },
+            maxLines = 3,
+            isError = duplicate,
+            supportingText = if (duplicate) {
+                { Text(stringResource(R.string.note_duplicate)) }
+            } else {
+                null
+            },
+        )
+        Spacer(Modifier.height(8.dp))
+        Button(
+            onClick = {
+                when (onAdd(text)) {
+                    MemoryManager.AddResult.ADDED -> text = ""
+                    MemoryManager.AddResult.DUPLICATE -> duplicate = true
+                    MemoryManager.AddResult.EMPTY -> Unit
+                }
+            },
+            enabled = text.isNotBlank(),
+        ) { Text(stringResource(R.string.add_note)) }
+    }
+}
