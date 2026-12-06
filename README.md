@@ -16,19 +16,22 @@ No account, no ads, no analytics, no trackers. The chat is encrypted and never l
 
 ## How the honesty system works
 
-The honesty rules are in code, not only in the prompt. Every question goes through four checks:
+"I don't know" is used only for certain topics, not for everything. Normal questions, greetings and questions
+about the app are answered by the AI as usual.
 
 1. **Code gate** (`core/.../HonestyGate.kt`). Before the model sees the question, the app checks for words like
    *today, yesterday, price, news, weather, score, latest, current, who won, right now*. Whole words only, so
    "electric current" is not blocked. If one matches, the model is never asked. The app answers:
    "I don't know. My data is old. Do you want me to search the web?" with **Yes**, **No** and **Answer anyway**.
    Questions like "near me" need the location and are handled the same way.
-2. **YES/NO pre-check.** The model is asked one short question first: "Is this question about recent events, prices or
-   people? Answer YES or NO." Small models answer this more reliably than they remember a special tag.
-3. **NEED_SEARCH tag.** The locked system prompt (below) tells the model to output `NEED_SEARCH` when it needs new
-   information. The app catches the tag while the answer is streaming (`NeedSearchDetector.kt`), hides it, and shows
-   "I don't know. Do you want me to search the web?" with **Yes** and **No**.
-4. **Short "I don't know" answers** are also turned into the search offer.
+2. **NEED_SEARCH backup.** The locked system prompt (below) tells the model to output `NEED_SEARCH` when it needs new
+   information. The app catches the tag while the answer is streaming (`NeedSearchDetector.kt`). For questions about
+   specific people, dates or facts it offers a search. For general questions it ignores the tag and answers normally,
+   because small models output it too eagerly.
+3. **Small talk** ("hello", "who are you?", "tell me about yourself") always goes straight to the model.
+
+A YES/NO pre-check ("Is this about recent events, prices or people?") exists in the code but is switched off
+(`ENABLE_YES_NO_CHECK`): on a real phone the small model answered YES to almost everything.
 
 Locked system prompt (in `core/.../Prompt.kt`, the user cannot change it):
 

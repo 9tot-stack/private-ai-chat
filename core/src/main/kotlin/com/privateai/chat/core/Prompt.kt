@@ -8,6 +8,19 @@ object Prompt {
             "Do not guess dates, prices, news, or names. " +
             "If the question needs new information, output NEED_SEARCH."
 
+    /** Who the assistant is. Added after the locked prompt so "who are you?" gets a real answer. */
+    const val IDENTITY =
+        "\n\nYou are Private AI Chat, a friendly assistant that runs fully offline on the user's phone. " +
+            "Chats stay on the phone and are never sent anywhere. Reply in English. Keep replies clear and short."
+
+    /**
+     * Used for small talk and when the user taps "Answer anyway". Same honesty rules, but without the
+     * NEED_SEARCH instruction, which small models otherwise output for almost anything.
+     */
+    const val ANSWER_SYSTEM =
+        "You are a helpful assistant. If you don't know, say I don't know. " +
+            "Do not guess dates, prices, news, or names."
+
     /** Short yes/no pre-check. Small models answer YES/NO more reliably than they remember a tag. */
     const val CHECK_SYSTEM = "You classify questions. Answer with only YES or NO."
 

@@ -76,7 +76,7 @@ class SearchSourcesTest {
         val http = FakeHttp(200 to wikiJson)
         val settings = AppSettings(searchPermission = SearchPermission.NEVER_SEARCH)
         val c = ChatController(
-            this, FakeLlm(checkAnswer = "YES"), MemoryManager(InMemorySecureStore()), SearchManager({ settings }, http),
+            this, FakeLlm(answer = { "NEED_SEARCH" }), MemoryManager(InMemorySecureStore()), SearchManager({ settings }, http),
             { null }, { settings }, InMemorySecureStore(),
         )
         c.send("who is Marie Curie")
@@ -89,7 +89,7 @@ class SearchSourcesTest {
     fun wikipediaAnswerShowsInChatWithSourceLink() = runTest {
         val http = FakeHttp(200 to wikiJson)
         val settings = AppSettings(searchPermission = SearchPermission.AUTO_SEARCH)
-        val llm = FakeLlm(checkAnswer = "YES", answer = { "Marie Curie was a physicist and chemist known for radioactivity research." })
+        val llm = FakeLlm(answer = { p -> if (p.contains("Search results")) "Marie Curie was a physicist and chemist known for radioactivity research." else "NEED_SEARCH" })
         val c = ChatController(this, llm, MemoryManager(InMemorySecureStore()), SearchManager({ settings }, http), { null }, { settings }, InMemorySecureStore())
         c.send("who is Marie Curie")
         testScheduler.advanceUntilIdle()
