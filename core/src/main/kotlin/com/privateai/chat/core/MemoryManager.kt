@@ -164,9 +164,28 @@ class MemoryManager(
         val now = clock.now()
         for (f in facts) {
             if (notes.any { it.text.equals(f, ignoreCase = true) }) continue
-            notes += MemoryNote(id = now + notes.size, text = f, createdAt = now)
+            val id = maxOf(now, (notes.maxOfOrNull { it.id } ?: 0L) + 1)
+            notes += MemoryNote(id = id, text = f, createdAt = now)
         }
         persist()
+    }
+
+    enum class AddResult { ADDED, EMPTY, DUPLICATE }
+
+    /**
+     * A note typed in by the user on the Memory page. Same rules as approved facts: encrypted,
+     * expires after 30 days, can be deleted on its own, wiped by Clear Chat.
+     */
+    fun addManual(text: String): AddResult {
+        val clean = text.replace(Regex("\\s+"), " ").trim().take(MAX_NOTE_LENGTH)
+        if (clean.isEmpty()) return AddResult.EMPTY
+        purgeExpired()
+        if (notes.any { it.text.equals(clean, ignoreCase = true) }) return AddResult.DUPLICATE
+        val now = clock.now()
+        val id = maxOf(now, (notes.maxOfOrNull { it.id } ?: 0L) + 1)
+        notes += MemoryNote(id = id, text = clean, createdAt = now)
+        persist()
+        return AddResult.ADDED
     }
 
     fun delete(id: Long) { if (notes.removeAll { it.id == id }) persist() }
@@ -183,6 +202,7 @@ class MemoryManager(
 
     companion object {
         const val FILE = "memory.json"
+        const val MAX_NOTE_LENGTH = 200
         const val RETENTION_MS = 30L * 24 * 60 * 60 * 1000
     }
 }

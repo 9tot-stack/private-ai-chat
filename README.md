@@ -11,7 +11,7 @@ No account, no ads, no analytics, no trackers. The chat is encrypted and never l
 - **Honest by design.** The AI says "I don't know" instead of guessing dates, prices, news or names (see below).
 - **Web search only with your permission:** Always Ask (default), Auto Search, or Never Search.
 - **Location off by default:** Never (default), Ask Every Time, or Only While Using App. Never in the background, never stored.
-- **Memory you control.** The AI only remembers important facts you approve with a tap ("Remember this?"). Notes are deleted after 30 days. You can view and delete them in Settings > Memory.
+- **Memory you control.** The AI only remembers important facts you approve with a tap ("Remember this?") or type in yourself with **Add note**. Notes are deleted after 30 days. You can view and delete them in Settings > Memory.
 - **Clear Chat** deletes the whole chat and all memory immediately.
 
 ## How the honesty system works

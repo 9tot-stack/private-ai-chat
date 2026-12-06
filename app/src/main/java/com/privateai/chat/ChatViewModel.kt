@@ -167,6 +167,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteMemory(id: Long) { memory.delete(id); refreshMemory() }
 
+    /** A note typed in by the user on the Memory page. */
+    fun addMemory(text: String): MemoryManager.AddResult = memory.addManual(text).also { refreshMemory() }
+
     override fun onCleared() {
         llm.close()
     }
