@@ -39,8 +39,12 @@ Qwen3's "thinking" mode is switched off, so answers start quickly and no reasoni
 ## Web search
 
 - Only the question is sent. Never the chat history, never your memory notes.
+- **Wikipedia in the chat** (on by default, free): general questions like "who is Marie Curie" or "what is
+  photosynthesis" are answered in the chat from the Wikipedia summary, with a link to the article. Only the topic is
+  sent. Never used for prices, news or places near you. If Wikipedia has no article, the search method below is used.
 - Two methods (Settings > Search Method):
-  - **Open in browser** (default): opens the search in the phone's browser. Free, no API key.
+  - **Open in browser** (default): opens the search in the phone's browser with the engine you pick: Google (default),
+    Bing, DuckDuckGo or Yahoo. Free, no API key.
   - **Show results in chat (Brave Search)**: the answer appears in the chat with numbered source links. Needs a
     [Brave Search API](https://brave.com/search/api/) key. Brave charges about USD 5 per 1,000 searches, so with a
     one-time-payment app it is safer to let users enter their own key than to bundle yours.

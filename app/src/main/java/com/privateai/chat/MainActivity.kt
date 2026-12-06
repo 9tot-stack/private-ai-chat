@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -53,6 +54,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -75,6 +77,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.privateai.chat.core.ActionType
+import com.privateai.chat.core.BrowserEngine
 import com.privateai.chat.core.Busy
 import com.privateai.chat.core.ChatEffect
 import com.privateai.chat.core.ChatMessage
@@ -394,6 +397,27 @@ private fun SettingsScreen(vm: ChatViewModel, onBack: () -> Unit, onMemory: () -
                 Choice(s.searchSource == SearchSource.BROWSER, R.string.source_browser, R.string.source_browser_desc) {
                     vm.updateSettings { it.copy(searchSource = SearchSource.BROWSER) }
                 }
+                if (s.searchSource == SearchSource.BROWSER) {
+                    Column(Modifier.padding(start = 48.dp)) {
+                        Text(stringResource(R.string.browser_engine), style = MaterialTheme.typography.labelLarge)
+                        BrowserEngine.entries.forEach { engine ->
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .selectable(
+                                        selected = s.browserEngine == engine,
+                                        onClick = { vm.updateSettings { it.copy(browserEngine = engine) } },
+                                        role = Role.RadioButton,
+                                    )
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RadioButton(selected = s.browserEngine == engine, onClick = null)
+                                Spacer(Modifier.size(8.dp))
+                                Text(engine.displayName, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
+                }
                 Choice(s.searchSource == SearchSource.BRAVE_API, R.string.source_brave, R.string.source_brave_desc) {
                     vm.updateSettings { it.copy(searchSource = SearchSource.BRAVE_API) }
                 }
@@ -406,6 +430,30 @@ private fun SettingsScreen(vm: ChatViewModel, onBack: () -> Unit, onMemory: () -
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().padding(start = 48.dp),
                     )
+                }
+            }
+
+            if (s.searchPermission != SearchPermission.NEVER_SEARCH) {
+                Row(
+                    Modifier.fillMaxWidth()
+                        .toggleable(
+                            value = s.useWikipedia,
+                            onValueChange = { on -> vm.updateSettings { it.copy(useWikipedia = on) } },
+                            role = Role.Switch,
+                        )
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.wikipedia), style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            stringResource(R.string.wikipedia_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.size(12.dp))
+                    Switch(checked = s.useWikipedia, onCheckedChange = null)
                 }
             }
 

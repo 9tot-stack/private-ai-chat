@@ -108,7 +108,70 @@ class BraveSearchProvider(
 }
 
 /**
+ * Free in-app answers for general "who is / what is" questions, from the Wikipedia API
+ * (https://www.mediawiki.org/wiki/API:Main_page). Sends only the topic. Not used for prices,
+ * news or anything near the user: those go to the browser or Brave.
+ */
+class WikipediaProvider(private val http: HttpGet = UrlConnectionHttpGet) : SearchProvider {
+    private val json = Json { ignoreUnknownKeys = true }
+
+    override suspend fun search(query: String, location: GeoPoint?): SearchOutcome {
+        val topic = topicOf(query)
+        if (topic.isBlank()) return SearchOutcome.Results(emptyList())
+        val url = "https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2" +
+            "&generator=search&gsrlimit=1&gsrsearch=" + URLEncoder.encode(topic, "UTF-8") +
+            "&prop=extracts%7Cinfo&exintro=1&explaintext=1&exchars=1500&inprop=url&redirects=1"
+        val (code, body) = try {
+            http.get(url, mapOf("Accept" to "application/json", "User-Agent" to USER_AGENT))
+        } catch (e: Exception) {
+            return SearchOutcome.Failed(e.message ?: "network error")
+        }
+        if (code !in 200..299) return SearchOutcome.Failed("HTTP $code")
+        return runCatching { SearchOutcome.Results(parse(body)) }.getOrElse { SearchOutcome.Failed("bad response") }
+    }
+
+    fun parse(body: String): List<SearchResult> {
+        val root = json.parseToJsonElement(body).jsonObject
+        val pages = (root["query"] as? JsonObject)?.get("pages")?.jsonArray ?: return emptyList()
+        return pages.mapNotNull { el ->
+            val o = el.jsonObject
+            val title = o["title"]?.jsonPrimitive?.content ?: return@mapNotNull null
+            val extract = o["extract"]?.jsonPrimitive?.content.orEmpty().trim()
+            if (extract.isEmpty() || extract.contains("may refer to:")) return@mapNotNull null // disambiguation page
+            val pageUrl = o["fullurl"]?.jsonPrimitive?.content
+                ?: ("https://en.wikipedia.org/wiki/" + URLEncoder.encode(title.replace(' ', '_'), "UTF-8"))
+            SearchResult(title = "$title - Wikipedia", url = pageUrl, snippet = extract)
+        }
+    }
+
+    companion object {
+        /** Wikimedia asks apps to identify themselves. No user data is included. */
+        const val USER_AGENT = "PrivateAIChat/1.0 (Android app; offline-first private chatbot)"
+
+        private val ENCYCLOPEDIC = Regex(
+            """^(?:who|what)\s+(?:is|was|are|were)\s+(?:a\s+|an\s+|the\s+)?(.+)$|^(?:tell me about|explain|define|definition of|meaning of|history of|what does)\s+(.+)$""",
+            RegexOption.IGNORE_CASE,
+        )
+
+        /** True for timeless general-knowledge questions that Wikipedia can answer. */
+        fun isEncyclopedic(question: String): Boolean {
+            val q = question.trim().trimEnd('?', '.', '!')
+            return ENCYCLOPEDIC.matches(q) && !HonestyGate.needsFreshInfo(q) && !HonestyGate.needsLocation(q)
+        }
+
+        /** "who is Marie Curie?" -> "Marie Curie". */
+        fun topicOf(question: String): String {
+            val q = question.trim().trimEnd('?', '.', '!')
+            val m = ENCYCLOPEDIC.matchEntire(q) ?: return q
+            return (m.groupValues[1].ifEmpty { m.groupValues[2] }).replace(Regex("\\s+mean$", RegexOption.IGNORE_CASE), "").trim()
+        }
+    }
+}
+
+/**
  * Chooses the provider from settings and makes sure only a clean query leaves the phone.
+ * General "who is / what is" questions try Wikipedia first (free, answered in the chat);
+ * everything else, or a Wikipedia miss, goes to Brave (own key) or the chosen browser engine.
  */
 class SearchManager(private val settings: () -> AppSettings, private val http: HttpGet = UrlConnectionHttpGet) {
 
@@ -117,13 +180,17 @@ class SearchManager(private val settings: () -> AppSettings, private val http: H
         return if (s.searchSource == SearchSource.BRAVE_API && s.braveApiKey.isNotBlank()) {
             BraveSearchProvider(s.braveApiKey.trim(), http)
         } else {
-            BrowserSearchProvider()
+            BrowserSearchProvider(s.browserEngine.baseUrl)
         }
     }
 
     suspend fun search(question: String, location: GeoPoint?): SearchOutcome {
         val query = cleanQuery(question)
         if (query.isBlank()) return SearchOutcome.Failed("empty query")
+        if (settings().useWikipedia && location == null && WikipediaProvider.isEncyclopedic(query)) {
+            val wiki = WikipediaProvider(http).search(query, null)
+            if (wiki is SearchOutcome.Results && wiki.results.isNotEmpty()) return wiki
+        }
         return provider().search(query, location)
     }
 
