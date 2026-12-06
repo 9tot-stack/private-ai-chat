@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "chat.h"
 #include "common.h"
 #include "llama.h"
 #include "sampling.h"
@@ -35,7 +36,19 @@ struct Session {
     int n_batch = 512;
     std::vector<llama_token> cached;  // tokens currently in the KV cache
     std::atomic<bool> stop{false};
+    common_chat_templates_ptr templates;  // the model's own chat template, read from the GGUF file
+    // sampling, set per model from Kotlin
+    int top_k = 20;
+    float top_p = 0.8f;
+    float presence_penalty = 1.5f;
 };
+
+std::string jbytes_to_string(JNIEnv *env, jbyteArray arr) {
+    const jsize len = env->GetArrayLength(arr);
+    std::string out(len, '\0');
+    if (len > 0) env->GetByteArrayRegion(arr, 0, len, reinterpret_cast<jbyte *>(&out[0]));
+    return out;
+}
 
 bool abort_cb(void *data) { return static_cast<Session *>(data)->stop.load(); }
 
@@ -115,6 +128,11 @@ Java_com_privateai_chat_llm_LlamaCpp_nativeLoad(JNIEnv *env, jclass, jstring jpa
     s->model = model;
     s->ctx = ctx;
     s->n_ctx = (int) llama_n_ctx(ctx);
+    try {
+        s->templates = common_chat_templates_init(model, "");
+    } catch (const std::exception &e) {
+        LOGE("no usable chat template: %s", e.what());
+    }
     LOGI("model loaded, n_ctx=%d threads=%d", s->n_ctx, n_threads);
     return reinterpret_cast<jlong>(s);
 }
@@ -131,9 +149,7 @@ Java_com_privateai_chat_llm_LlamaCpp_nativeGenerate(JNIEnv *env, jclass, jlong h
     if (!s) return ERR_DECODE;
     s->stop.store(false);
 
-    const jsize len = env->GetArrayLength(jprompt);
-    std::string prompt(len, '\0');
-    env->GetByteArrayRegion(jprompt, 0, len, reinterpret_cast<jbyte *>(&prompt[0]));
+    const std::string prompt = jbytes_to_string(env, jprompt);
 
     std::vector<llama_token> tokens = common_tokenize(s->ctx, prompt, /*add_special*/ true, /*parse_special*/ true);
     if ((int) tokens.size() + max_tokens > s->n_ctx) {
@@ -162,10 +178,10 @@ Java_com_privateai_chat_llm_LlamaCpp_nativeGenerate(JNIEnv *env, jclass, jlong h
     common_params_sampling sp;
     sp.temp = temperature;
     // Qwen3 recommended settings for non-thinking mode.
-    sp.top_k = 20;
-    sp.top_p = 0.8f;
+    sp.top_k = s->top_k;
+    sp.top_p = s->top_p;
     sp.min_p = 0.0f;
-    sp.penalty_present = temperature > 0 ? 1.5f : 0.0f;
+    sp.penalty_present = temperature > 0 ? s->presence_penalty : 0.0f;
     common_sampler *smpl = common_sampler_init(s->model, sp);
     const llama_vocab *vocab = llama_model_get_vocab(s->model);
 
@@ -199,6 +215,55 @@ Java_com_privateai_chat_llm_LlamaCpp_nativeGenerate(JNIEnv *env, jclass, jlong h
     }
     common_sampler_free(smpl);
     return generated;
+}
+
+JNIEXPORT void JNICALL
+Java_com_privateai_chat_llm_LlamaCpp_nativeSetSampling(JNIEnv *, jclass, jlong handle, jint top_k, jfloat top_p,
+                                                       jfloat presence_penalty) {
+    auto *s = reinterpret_cast<Session *>(handle);
+    if (!s) return;
+    s->top_k = top_k;
+    s->top_p = top_p;
+    s->presence_penalty = presence_penalty;
+}
+
+/**
+ * Formats a conversation with the model's own chat template (Qwen, Gemma, ...), thinking off.
+ * roles: "system" / "user" / "assistant". Texts are UTF-8 bytes. Returns UTF-8 bytes, or null.
+ */
+JNIEXPORT jbyteArray JNICALL
+Java_com_privateai_chat_llm_LlamaCpp_nativeFormat(JNIEnv *env, jclass, jlong handle, jobjectArray roles,
+                                                 jobjectArray texts) {
+    auto *s = reinterpret_cast<Session *>(handle);
+    if (!s || !s->templates) return nullptr;
+    common_chat_templates_inputs inputs;
+    const jsize n = env->GetArrayLength(roles);
+    for (jsize i = 0; i < n; ++i) {
+        auto jrole = (jbyteArray) env->GetObjectArrayElement(roles, i);
+        auto jtext = (jbyteArray) env->GetObjectArrayElement(texts, i);
+        common_chat_msg msg;
+        msg.role = jbytes_to_string(env, jrole);
+        msg.content = jbytes_to_string(env, jtext);
+        inputs.messages.push_back(msg);
+        env->DeleteLocalRef(jrole);
+        env->DeleteLocalRef(jtext);
+    }
+    inputs.add_generation_prompt = true;
+    inputs.enable_thinking = false;
+    std::string prompt;
+    for (bool jinja : {true, false}) {
+        inputs.use_jinja = jinja;
+        try {
+            prompt = common_chat_templates_apply(s->templates.get(), inputs).prompt.str();
+            if (!prompt.empty()) break;
+        } catch (const std::exception &e) {
+            LOGE("chat template failed (jinja=%d): %s", (int) jinja, e.what());
+        }
+    }
+    if (prompt.empty()) return nullptr;
+    jbyteArray out = env->NewByteArray((jsize) prompt.size());
+    env->SetByteArrayRegion(out, 0, (jsize) prompt.size(), reinterpret_cast<const jbyte *>(prompt.data()));
+    return out;
 }
 
 JNIEXPORT void JNICALL

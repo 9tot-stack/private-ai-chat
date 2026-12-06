@@ -11,7 +11,7 @@ object Texts {
     const val GATE_UNKNOWN = "I don't know. My data is old. Do you want me to search $SEARCH_TARGET?"
     const val MODEL_UNKNOWN = "I don't know. Do you want me to search $SEARCH_TARGET?"
     const val OFFLINE_UNKNOWN = "I don't know, and I am set to stay offline."
-    const val SEARCH_DECLINED = "OK, I will not search. I don't know the answer to that."
+    const val SEARCH_DECLINED = "OK, I will not search."
     const val LOCATION_UNKNOWN =
         "I don't know your location. Location is set to Never in Settings, so I can't find places near you."
     const val SHARE_LOCATION = "Share location for this search?"

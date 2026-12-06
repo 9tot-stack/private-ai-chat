@@ -1,6 +1,9 @@
 package com.privateai.chat.llm
 
 import com.privateai.chat.core.LlmEngine
+import com.privateai.chat.core.ModelSpec
+import com.privateai.chat.core.PromptMessage
+import com.privateai.chat.core.QwenFormat
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.withContext
 import java.io.Closeable
@@ -30,11 +33,28 @@ class LlamaCpp : LlmEngine, Closeable {
 
     override val isReady: Boolean get() = handle != 0L
 
-    suspend fun load(path: String, nCtx: Int, nThreads: Int = defaultThreads()): Boolean = withContext(dispatcher) {
+    @Volatile
+    private var spec: ModelSpec? = null
+
+    suspend fun load(path: String, model: ModelSpec, nThreads: Int = defaultThreads()): Boolean = withContext(dispatcher) {
         freeLocked()
-        handle = nativeLoad(path, nCtx, nThreads)
-        contextSize = nCtx
-        handle != 0L
+        val h = nativeLoad(path, model.contextSize, nThreads)
+        if (h != 0L) nativeSetSampling(h, model.topK, model.topP, model.presencePenalty)
+        spec = model
+        contextSize = model.contextSize
+        handle = h
+        h != 0L
+    }
+
+    /** Uses the chat template stored in the model file (Qwen, Gemma, ...). Falls back to Qwen's format. */
+    override fun formatPrompt(messages: List<PromptMessage>): String {
+        val h = handle
+        if (h != 0L) {
+            val roles = Array(messages.size) { messages[it].role.toByteArray(Charsets.UTF_8) }
+            val texts = Array(messages.size) { messages[it].content.toByteArray(Charsets.UTF_8) }
+            nativeFormat(h, roles, texts)?.let { return String(it, Charsets.UTF_8) }
+        }
+        return QwenFormat.fromMessages(messages)
     }
 
     override suspend fun generate(
@@ -54,7 +74,9 @@ class LlamaCpp : LlmEngine, Closeable {
                 return sink(piece)
             }
         }
-        val n = nativeGenerate(h, prompt.toByteArray(Charsets.UTF_8), maxTokens, temperature, callback)
+        // 0 means "greedy" (used for short checks); otherwise use the model's recommended temperature.
+        val temp = if (temperature <= 0f) 0f else (spec?.temperature ?: temperature)
+        val n = nativeGenerate(h, prompt.toByteArray(Charsets.UTF_8), maxTokens, temp, callback)
         if (n < 0) throw IllegalStateException("generation failed ($n)")
         out.toString()
     }
@@ -91,6 +113,8 @@ class LlamaCpp : LlmEngine, Closeable {
         @JvmStatic private external fun nativeLoad(path: String, nCtx: Int, nThreads: Int): Long
         @JvmStatic private external fun nativeGenerate(handle: Long, prompt: ByteArray, maxTokens: Int, temperature: Float, callback: PieceCallback): Int
         @JvmStatic private external fun nativeStop(handle: Long)
+        @JvmStatic private external fun nativeSetSampling(handle: Long, topK: Int, topP: Float, presencePenalty: Float)
+        @JvmStatic private external fun nativeFormat(handle: Long, roles: Array<ByteArray>, texts: Array<ByteArray>): ByteArray?
         @JvmStatic private external fun nativeFree(handle: Long)
     }
 }

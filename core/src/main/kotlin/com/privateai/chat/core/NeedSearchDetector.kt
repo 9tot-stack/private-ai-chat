@@ -58,8 +58,10 @@ class NeedSearchDetector {
         val TAGS = listOf("NEED_SEARCH", "NEED SEARCH", "NEEDSEARCH")
 
         private val THINK_BLOCK = Regex("<think>[\\s\\S]*?(</think>|$)")
+        private val CHANNEL_BLOCK = Regex("<\\|channel>[\\s\\S]*?(<channel\\|>|$)")
 
-        /** Qwen3 thinking mode is switched off, but strip any stray reasoning just in case. */
-        fun cleanThinking(text: String): String = text.replace(THINK_BLOCK, "").replace("</think>", "").trimStart()
+        /** Thinking mode is switched off, but strip any stray reasoning (Qwen or Gemma style) just in case. */
+        fun cleanThinking(text: String): String =
+            text.replace(THINK_BLOCK, "").replace("</think>", "").replace(CHANNEL_BLOCK, "").replace("<channel|>", "").trimStart()
     }
 }

@@ -7,7 +7,8 @@ No account, no ads, no analytics, no trackers. The chat is encrypted and never l
 
 - **One chat only.** Open the app and you see the same chat. No chat list.
 - **Runs offline.** The model downloads once on first launch (with a progress bar), then the app works without internet.
-- **Picks the model for your phone.** 6 GB RAM or more: Qwen3 1.7B (about 1.2 GB). Less: Qwen3 0.6B (about 470 MB). You can change it in Settings.
+- **Picks the model for your phone.** 6 GB RAM or more: Google Gemma 4 E2B (about 2.6 GB). Less: Qwen3 0.6B (about 470 MB). In Settings you can also pick Gemma 4 E4B ("Smart", 8 GB+ RAM) or Qwen3 1.7B.
+- **Modern design.** Material You colors from your wallpaper (Android 12+), dark mode, Markdown in answers, suggestion chips, typing animation.
 - **Honest by design.** The AI says "I don't know" instead of guessing dates, prices, news or names (see below).
 - **Web search only with your permission:** Always Ask (default), Auto Search, or Never Search.
 - **Location off by default:** Never (default), Ask Every Time, or Only While Using App. Never in the background, never stored.
@@ -16,19 +17,22 @@ No account, no ads, no analytics, no trackers. The chat is encrypted and never l
 
 ## How the honesty system works
 
-The honesty rules are in code, not only in the prompt. Every question goes through four checks:
+"I don't know" is used only for certain topics, not for everything. Normal questions, greetings and questions
+about the app are answered by the AI as usual.
 
 1. **Code gate** (`core/.../HonestyGate.kt`). Before the model sees the question, the app checks for words like
    *today, yesterday, price, news, weather, score, latest, current, who won, right now*. Whole words only, so
    "electric current" is not blocked. If one matches, the model is never asked. The app answers:
    "I don't know. My data is old. Do you want me to search the web?" with **Yes**, **No** and **Answer anyway**.
    Questions like "near me" need the location and are handled the same way.
-2. **YES/NO pre-check.** The model is asked one short question first: "Is this question about recent events, prices or
-   people? Answer YES or NO." Small models answer this more reliably than they remember a special tag.
-3. **NEED_SEARCH tag.** The locked system prompt (below) tells the model to output `NEED_SEARCH` when it needs new
-   information. The app catches the tag while the answer is streaming (`NeedSearchDetector.kt`), hides it, and shows
-   "I don't know. Do you want me to search the web?" with **Yes** and **No**.
-4. **Short "I don't know" answers** are also turned into the search offer.
+2. **NEED_SEARCH backup.** The locked system prompt (below) tells the model to output `NEED_SEARCH` when it needs new
+   information. The app catches the tag while the answer is streaming (`NeedSearchDetector.kt`). For questions about
+   specific people, dates or facts it offers a search. For general questions it ignores the tag and answers normally,
+   because small models output it too eagerly.
+3. **Small talk** ("hello", "who are you?", "tell me about yourself") always goes straight to the model.
+
+A YES/NO pre-check ("Is this about recent events, prices or people?") exists in the code but is switched off
+(`ENABLE_YES_NO_CHECK`): on a real phone the small model answered YES to almost everything.
 
 Locked system prompt (in `core/.../Prompt.kt`, the user cannot change it):
 
@@ -39,8 +43,12 @@ Qwen3's "thinking" mode is switched off, so answers start quickly and no reasoni
 ## Web search
 
 - Only the question is sent. Never the chat history, never your memory notes.
+- **Wikipedia in the chat** (on by default, free): general questions like "who is Marie Curie" or "what is
+  photosynthesis" are answered in the chat from the Wikipedia summary, with a link to the article. Only the topic is
+  sent. Never used for prices, news or places near you. If Wikipedia has no article, the search method below is used.
 - Two methods (Settings > Search Method):
-  - **Open in browser** (default): opens the search in the phone's browser. Free, no API key.
+  - **Open in browser** (default): opens the search in the phone's browser with the engine you pick: Google (default),
+    Bing, DuckDuckGo or Yahoo. Free, no API key.
   - **Show results in chat (Brave Search)**: the answer appears in the chat with numbered source links. Needs a
     [Brave Search API](https://brave.com/search/api/) key. Brave charges about USD 5 per 1,000 searches, so with a
     one-time-payment app it is safer to let users enter their own key than to bundle yours.
@@ -125,15 +133,19 @@ account, and the app needs no login, no billing code and no server. Google keeps
 
 | Model | File | Size | Used when |
 |-------|------|------|-----------|
-| Qwen3 1.7B | `Qwen_Qwen3-1.7B-Q4_0.gguf` | ~1.2 GB | 6 GB RAM or more |
-| Qwen3 0.6B | `Qwen_Qwen3-0.6B-Q4_0.gguf` | ~470 MB | less than 6 GB RAM |
+| Gemma 4 E2B (Google) | `gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf` | ~2.6 GB | Automatic on 6 GB RAM or more |
+| Gemma 4 E4B "Smart" (Google) | `gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf` | ~4.2 GB | Chosen in Settings, 8 GB RAM or more |
+| Qwen3 1.7B (Alibaba) | `Qwen_Qwen3-1.7B-Q4_0.gguf` | ~1.2 GB | Chosen in Settings |
+| Qwen3 0.6B (Alibaba) | `Qwen_Qwen3-0.6B-Q4_0.gguf` | ~470 MB | Automatic below 6 GB RAM |
 
-Downloaded from [bartowski's Qwen3 GGUF builds](https://huggingface.co/bartowski) on Hugging Face. Q4_0 is used because
-llama.cpp has fast Arm CPU kernels for it. Qwen3 is licensed under Apache 2.0.
+Gemma files come from [unsloth's QAT GGUF builds](https://huggingface.co/unsloth/gemma-4-e2b-it-qat-GGUF), Qwen files
+from [bartowski](https://huggingface.co/bartowski). The prompt format is read from the chat template inside each model
+file, so every model gets its correct format, with thinking switched off.
 
 Inference runs on the CPU. GPU/NPU support for llama.cpp on Android differs a lot between phones, so it is left for later.
 
 ## Licenses
 
 - llama.cpp: MIT
+- Gemma 4 models: Apache 2.0
 - Qwen3 models: Apache 2.0

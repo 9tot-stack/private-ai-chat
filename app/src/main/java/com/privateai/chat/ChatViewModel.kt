@@ -101,7 +101,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         }
         modelJob = viewModelScope.launch {
             _model.value = ModelStatus.Loading(spec)
-            val ok = llm.load(downloader.fileFor(spec).absolutePath, spec.contextSize)
+            val ok = llm.load(downloader.fileFor(spec).absolutePath, spec)
             _model.value = if (ok) ModelStatus.Ready(spec) else ModelStatus.LoadFailed(spec)
         }
     }

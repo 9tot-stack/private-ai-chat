@@ -2,6 +2,7 @@ package com.privateai.chat
 
 import android.content.Context
 import com.privateai.chat.core.AppSettings
+import com.privateai.chat.core.BrowserEngine
 import com.privateai.chat.core.LocationPermission
 import com.privateai.chat.core.ModelChoice
 import com.privateai.chat.core.SearchPermission
@@ -28,6 +29,8 @@ class SettingsManager(context: Context, private val secure: SecureStore) {
         searchSource = enumOr(prefs.getString(KEY_SOURCE, null), BuildConfigDefaults.searchSource),
         braveApiKey = secure.read(BRAVE_KEY_FILE) ?: BuildConfigDefaults.braveApiKey,
         modelChoice = enumOr(prefs.getString(KEY_MODEL, null), ModelChoice.AUTO),
+        browserEngine = enumOr(prefs.getString(KEY_ENGINE, null), BrowserEngine.GOOGLE),
+        useWikipedia = prefs.getBoolean(KEY_WIKIPEDIA, true),
     )
 
     fun update(change: (AppSettings) -> AppSettings) {
@@ -37,6 +40,8 @@ class SettingsManager(context: Context, private val secure: SecureStore) {
             .putString(KEY_LOCATION, new.locationPermission.name)
             .putString(KEY_SOURCE, new.searchSource.name)
             .putString(KEY_MODEL, new.modelChoice.name)
+            .putString(KEY_ENGINE, new.browserEngine.name)
+            .putBoolean(KEY_WIKIPEDIA, new.useWikipedia)
             .apply()
         if (new.braveApiKey != current.braveApiKey) {
             if (new.braveApiKey.isBlank()) secure.delete(BRAVE_KEY_FILE) else secure.write(BRAVE_KEY_FILE, new.braveApiKey.trim())
@@ -52,6 +57,8 @@ class SettingsManager(context: Context, private val secure: SecureStore) {
         const val KEY_LOCATION = "location_permission"
         const val KEY_SOURCE = "search_source"
         const val KEY_MODEL = "model_choice"
+        const val KEY_ENGINE = "browser_engine"
+        const val KEY_WIKIPEDIA = "use_wikipedia"
         const val BRAVE_KEY_FILE = "brave_key"
     }
 }

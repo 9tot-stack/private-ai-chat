@@ -60,22 +60,22 @@ class HonestyTest {
     }
 
     @Test
-    fun yesNoPrecheckSendsToSearchOffer() = runTest {
-        val llm = FakeLlm(checkAnswer = "YES")
+    fun precheckIsOffSoGeneralQuestionsAreAnswered() = runTest {
+        val llm = FakeLlm(checkAnswer = "YES", answer = { "Photosynthesis turns light into sugar." })
         val c = controller(llm, FakeHttp(), AppSettings())
-        c.send("who is the CEO of that company")
+        c.send("explain photosynthesis")
         advanceUntilIdle()
-        assertEquals(Texts.MODEL_UNKNOWN, c.state.value.messages.last().text)
-        assertTrue(llm.mainPrompts.isEmpty())
+        assertEquals("Photosynthesis turns light into sugar.", c.state.value.messages.last().text)
+        assertTrue(llm.prompts.none { it.contains(Prompt.CHECK_SYSTEM) })
     }
 
     @Test
-    fun shortIDontKnowAnswerBecomesSearchOffer() = runTest {
-        val llm = FakeLlm(answer = { "I don't know." })
+    fun answerSayingIDontKnowIsShownAsIs() = runTest {
+        val llm = FakeLlm(answer = { "I don't know what your neighbour's cat is called." })
         val c = controller(llm, FakeHttp(), AppSettings())
         c.send("what is my neighbour's cat called")
         advanceUntilIdle()
-        assertEquals(Texts.MODEL_UNKNOWN, c.state.value.messages.last().text)
+        assertEquals(MessageKind.NORMAL, c.state.value.messages.last().kind)
     }
 
     @Test
@@ -158,10 +158,10 @@ class HonestyTest {
     @Test
     fun modelPickedByRam() {
         val gb = 1024L * 1024 * 1024
-        assertEquals(ModelSpec.QWEN3_1_7B, ModelCatalog.pick(5_600L * 1024 * 1024)) // a "6 GB" phone
-        assertEquals(ModelSpec.QWEN3_1_7B, ModelCatalog.pick(8 * gb))
+        assertEquals(ModelSpec.GEMMA4_E2B, ModelCatalog.pick(5_600L * 1024 * 1024)) // a "6 GB" phone
+        assertEquals(ModelSpec.GEMMA4_E2B, ModelCatalog.pick(8 * gb)) // Smart is never automatic
         assertEquals(ModelSpec.QWEN3_0_6B, ModelCatalog.pick(3_700L * 1024 * 1024)) // a "4 GB" phone
-        assertEquals(ModelSpec.QWEN3_0_6B, ModelCatalog.pick(8 * gb, ModelChoice.SMALL))
+        assertEquals(ModelSpec.QWEN3_0_6B, ModelCatalog.pick(8 * gb, ModelChoice.QWEN3_0_6B))
     }
 
     @Test

@@ -15,11 +15,12 @@ import kotlinx.serialization.json.Json
 /**
  * The whole chat logic for the single chat, free of Android code so it can be unit tested.
  *
- * Honesty flow for every question:
- *  1. Code gate ([HonestyGate]) - fresh-info and location questions never reach the model.
- *  2. YES/NO pre-check - the model is asked if the question is about recent events, prices or people.
- *  3. NEED_SEARCH tag - caught while streaming by [NeedSearchDetector].
- *  4. A short "I don't know" answer is turned into a search offer.
+ * Honesty is narrow on purpose: only certain topics get "I don't know".
+ *  1. Code gate ([HonestyGate]) - prices, news, weather, scores, today/latest, who won and "near me"
+ *     never reach the model.
+ *  2. NEED_SEARCH backup - if the model outputs the tag for a question about specific people, dates or
+ *     facts, the user is offered a search. For general questions the tag is ignored and answered normally.
+ *  Greetings and questions about the assistant ([SmallTalk]) always go straight to the model.
  * Each "don't know" then follows the Web Search Permission setting.
  */
 class ChatController(
@@ -89,7 +90,7 @@ class ChatController(
             when (action) {
                 ActionType.SEARCH_YES -> doSearch(q, LocationDecision.UNDECIDED)
                 ActionType.SEARCH_NO -> notice(Texts.SEARCH_DECLINED)
-                ActionType.ANSWER_ANYWAY -> answerOffline(q, skipChecks = true)
+                ActionType.ANSWER_ANYWAY -> answerOffline(q, Mode.ANYWAY)
                 ActionType.LOCATION_YES -> doSearch(q, LocationDecision.SHARE)
                 ActionType.LOCATION_NO -> doSearch(q, LocationDecision.DONT_SHARE)
                 else -> Unit
@@ -124,6 +125,11 @@ class ChatController(
     }
 
     private suspend fun route(question: String) {
+        // Greetings and questions about the assistant go straight to the model.
+        if (SmallTalk.matches(question) && (!HonestyGate.needsFreshInfo(question) || question.split(' ').size <= 5)) {
+            answerOffline(question, Mode.CHAT)
+            return
+        }
         val needsLocation = HonestyGate.needsLocation(question)
         if (needsLocation && settings().locationPermission == LocationPermission.NEVER) {
             notice(Texts.LOCATION_UNKNOWN)
@@ -133,8 +139,13 @@ class ChatController(
             unknown(question, Origin.GATE)
             return
         }
-        answerOffline(question, skipChecks = false)
+        answerOffline(question, Mode.NORMAL)
     }
+
+    /**
+     * NORMAL: full honesty checks. CHAT: small talk, no checks. ANYWAY: the user tapped "Answer anyway".
+     */
+    private enum class Mode { NORMAL, CHAT, ANYWAY }
 
     private enum class Origin { GATE, MODEL }
 
@@ -142,39 +153,37 @@ class ChatController(
         when (settings().searchPermission) {
             SearchPermission.NEVER_SEARCH -> notice(
                 Texts.OFFLINE_UNKNOWN,
-                actions = if (origin == Origin.GATE) listOf(ActionType.ANSWER_ANYWAY) else emptyList(),
+                actions = listOf(ActionType.ANSWER_ANYWAY),
                 question = question,
             )
             SearchPermission.ALWAYS_ASK -> notice(
                 if (origin == Origin.GATE) Texts.GATE_UNKNOWN else Texts.MODEL_UNKNOWN,
-                actions = if (origin == Origin.GATE) {
-                    listOf(ActionType.SEARCH_YES, ActionType.SEARCH_NO, ActionType.ANSWER_ANYWAY)
-                } else {
-                    listOf(ActionType.SEARCH_YES, ActionType.SEARCH_NO)
-                },
+                actions = listOf(ActionType.SEARCH_YES, ActionType.SEARCH_NO, ActionType.ANSWER_ANYWAY),
                 question = question,
             )
             SearchPermission.AUTO_SEARCH -> doSearch(question, LocationDecision.UNDECIDED)
         }
     }
 
-    private suspend fun answerOffline(question: String, skipChecks: Boolean) {
+    private suspend fun answerOffline(question: String, mode: Mode) {
         if (!llm.isReady) { notice(Texts.MODEL_NOT_READY); return }
         setBusy(Busy.THINKING)
 
-        if (!skipChecks && ENABLE_YES_NO_CHECK) {
-            val check = QwenFormat.build(Prompt.CHECK_SYSTEM, emptyList(), Prompt.checkQuestion(question))
+        if (mode == Mode.NORMAL && ENABLE_YES_NO_CHECK && PrecheckFilter.shouldCheck(question)) {
+            val check = llm.formatPrompt(QwenFormat.messages(Prompt.CHECK_SYSTEM, emptyList(), Prompt.checkQuestion(question)))
             val verdict = runCatching { llm.generate(check, maxTokens = 3, temperature = 0f) { true } }.getOrDefault("")
-            if (NeedSearchDetector.cleanThinking(verdict).trim().uppercase().startsWith("YES")) {
+            // Only a clear YES counts. Anything else (NO, empty, an error) means: answer.
+            if (NeedSearchDetector.cleanThinking(verdict).trim().trimStart('*', '"', '\'').uppercase().startsWith("YES")) {
                 unknown(question, Origin.MODEL)
                 return
             }
         }
 
-        val system = Prompt.SYSTEM_PROMPT + memory.promptContext()
+        val base = if (mode == Mode.NORMAL) Prompt.SYSTEM_PROMPT else Prompt.ANSWER_SYSTEM
+        val system = base + Prompt.IDENTITY + memory.promptContext()
         val budget = contextSize() - MAX_NEW_TOKENS - Prompt.estimateTokens(system) - Prompt.estimateTokens(question) - 32
         val history = QwenFormat.fitHistory(historyTurns(), budget.coerceAtLeast(0))
-        val prompt = QwenFormat.build(system, history, question)
+        val prompt = llm.formatPrompt(QwenFormat.messages(system, history, question))
 
         val detector = NeedSearchDetector()
         val msgId = newId()
@@ -194,14 +203,20 @@ class ChatController(
                 keepGoing
             }
         }
-        val answer = detector.finish()
-        val looksUnknown = answer.length < 200 && UNKNOWN_PHRASE.containsMatchIn(answer)
+        var answer = detector.finish()
 
-        if (detector.triggered || looksUnknown) {
+        if (mode == Mode.NORMAL && detector.triggered) {
             remove(msgId)
-            unknown(question, Origin.MODEL)
+            if (PrecheckFilter.shouldCheck(question)) {
+                // Backup layer: a question about specific people, dates or facts, and the model is unsure.
+                unknown(question, Origin.MODEL)
+            } else {
+                // General question: small models output NEED_SEARCH too eagerly. Answer it normally.
+                answerOffline(question, Mode.ANYWAY)
+            }
             return
         }
+        if (detector.triggered) answer = "I don't know."
         if (result.isFailure && result.exceptionOrNull() !is kotlinx.coroutines.CancellationException && answer.isEmpty()) {
             remove(msgId)
             notice(Texts.GENERATION_FAILED)
@@ -265,7 +280,7 @@ class ChatController(
         }
         setBusy(Busy.WRITING)
         val context = results.mapIndexed { i, r -> "[${i + 1}] ${r.title}\n${r.snippet}" }.joinToString("\n\n")
-        val prompt = QwenFormat.build(Prompt.SEARCH_SYSTEM + "\n\nSearch results:\n" + context, emptyList(), question)
+        val prompt = llm.formatPrompt(QwenFormat.messages(Prompt.SEARCH_SYSTEM + "\n\nSearch results:\n" + context, emptyList(), question))
         add(ChatMessage(msgId, Role.ASSISTANT, "", MessageKind.SEARCH_ANSWER, sources = results))
         val sb = StringBuilder()
         runCatching {
@@ -330,8 +345,11 @@ class ChatController(
         const val CHAT_FILE = "chat.json"
         const val MAX_NEW_TOKENS = 768
         const val TEMPERATURE = 0.7f
-        const val ENABLE_YES_NO_CHECK = true
+        /**
+         * The YES/NO pre-check is off: on a real phone the small model said YES to almost everything.
+         * The honesty rules now apply only to fresh-info topics (code gate) plus the NEED_SEARCH backup.
+         */
+        const val ENABLE_YES_NO_CHECK = false
         private val MEMORY_ACTIONS = setOf(ActionType.REMEMBER_YES, ActionType.REMEMBER_NO)
-        private val UNKNOWN_PHRASE = Regex("""\bI (?:don't|do not|don’t) know\b""", RegexOption.IGNORE_CASE)
     }
 }

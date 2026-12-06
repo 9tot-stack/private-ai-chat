@@ -8,6 +8,19 @@ object Prompt {
             "Do not guess dates, prices, news, or names. " +
             "If the question needs new information, output NEED_SEARCH."
 
+    /** Who the assistant is. Added after the locked prompt so "who are you?" gets a real answer. */
+    const val IDENTITY =
+        "\n\nYou are Private AI Chat, a friendly assistant that runs fully offline on the user's phone. " +
+            "Chats stay on the phone and are never sent anywhere. Reply in English. Keep replies clear and short."
+
+    /**
+     * Used for small talk and when the user taps "Answer anyway". Same honesty rules, but without the
+     * NEED_SEARCH instruction, which small models otherwise output for almost anything.
+     */
+    const val ANSWER_SYSTEM =
+        "You are a helpful assistant. If you don't know, say I don't know. " +
+            "Do not guess dates, prices, news, or names."
+
     /** Short yes/no pre-check. Small models answer YES/NO more reliably than they remember a tag. */
     const val CHECK_SYSTEM = "You classify questions. Answer with only YES or NO."
 
@@ -34,6 +47,18 @@ object QwenFormat {
     private const val START = "<|im_start|>"
     private const val END = "<|im_end|>"
     const val NO_THINK_PREFIX = "<think>\n\n</think>\n\n"
+
+    fun fromMessages(messages: List<PromptMessage>): String = buildString {
+        for (m in messages) append(START).append(m.role).append('\n').append(m.content).append(END).append('\n')
+        append(START).append("assistant\n").append(NO_THINK_PREFIX)
+    }
+
+    /** system + history + question as role messages, for any model's chat template. */
+    fun messages(system: String, history: List<Turn>, question: String): List<PromptMessage> = buildList {
+        add(PromptMessage("system", system))
+        for (t in history) { add(PromptMessage("user", t.user)); add(PromptMessage("assistant", t.assistant)) }
+        add(PromptMessage("user", question))
+    }
 
     fun build(system: String, history: List<Turn>, question: String): String = buildString {
         append(START).append("system\n").append(system).append(END).append('\n')

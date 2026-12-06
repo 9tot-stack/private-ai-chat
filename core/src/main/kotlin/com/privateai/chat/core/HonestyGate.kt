@@ -50,3 +50,50 @@ object HonestyGate {
         return LOCATION_WORDS.any { containsPhrase(n, it) }
     }
 }
+
+/**
+ * Greetings, thanks and questions about the assistant itself. These go straight to the model:
+ * no pre-check, no NEED_SEARCH, no search offer. "hello" must never get "I don't know".
+ */
+object SmallTalk {
+    private val WHOLE = listOf(
+        Regex("""^(?:hi|hello|hey|heya|hiya|yo|hai|helo|hallo|salam|assalamualaikum|greetings|good (?:morning|afternoon|evening|night|day))(?: there| bot| ai| friend| buddy)?$"""),
+        Regex("""^(?:thanks|thank you|thank u|thx|ty|tq|ok|okay|ok thanks|nice|cool|great|awesome|lol|haha|hahaha|bye|goodbye|see you|see ya|good job|well done)(?: so much| a lot| very much)?$"""),
+        Regex("""^(?:how are you|how are u|how r u|how do you do|how is it going|how's it going|hows it going|what's up|whats up|sup)(?: doing)?(?: today)?$"""),
+        Regex("""^(?:help|help me|what can you do|what can u do)$"""),
+    )
+    private val ABOUT_YOU = listOf(
+        Regex("""\b(?:who|what) (?:are|r) (?:you|u)\b"""),
+        Regex("""\byour name\b"""),
+        Regex("""\babout (?:yourself|your self|urself|you)$"""),
+        Regex("""\bintroduce yourself\b"""),
+        Regex("""\bwhat can you do\b"""),
+        Regex("""\bare you (?:a |an )?(?:bot|ai|robot|human|real|person|chatgpt|offline|private)\b"""),
+        Regex("""\bwho (?:made|created|built|developed|trained) you\b"""),
+        Regex("""\bhow do you work\b"""),
+    )
+
+    private fun normalize(text: String) =
+        text.lowercase().replace('’', '\'').replace(Regex("[^a-z0-9' ]"), " ").replace(Regex("\\s+"), " ").trim()
+
+    fun matches(text: String): Boolean {
+        val n = normalize(text)
+        if (n.isEmpty()) return false
+        if (n.split(' ').size > 12) return false
+        return WHOLE.any { it.matches(n) } || ABOUT_YOU.any { it.containsMatchIn(n) }
+    }
+}
+
+/** Decides whether the YES/NO pre-check is worth running. It only helps for questions about specific facts. */
+object PrecheckFilter {
+    private val TRIGGER_WORDS = Regex(
+        """\b(?:who|when|which|whose|president|prime minister|minister|ceo|king|queen|leader|champion|election|elected|released|release date|version|population|rate|ranking|record|died|born|married|age of|how old)\b""",
+    )
+
+    fun shouldCheck(question: String): Boolean {
+        val words = question.trim().split(Regex("\\s+"))
+        val namedThing = words.drop(1).any { w -> w.firstOrNull()?.isUpperCase() == true && w.length > 1 }
+        val hasNumber = question.any { it.isDigit() }
+        return namedThing || hasNumber || TRIGGER_WORDS.containsMatchIn(question.lowercase())
+    }
+}
