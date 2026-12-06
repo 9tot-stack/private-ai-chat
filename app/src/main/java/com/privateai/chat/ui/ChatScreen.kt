@@ -1,7 +1,6 @@
 package com.privateai.chat.ui
 
 import android.text.format.Formatter
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -169,7 +168,7 @@ fun ChatScreen(vm: ChatViewModel, openUrl: (String) -> Unit, onSettings: () -> U
                             )
                         }
                         item(key = "status") {
-                            AnimatedVisibility(
+                            androidx.compose.animation.AnimatedVisibility(
                                 visible = chat.busy == Busy.THINKING || chat.busy == Busy.SEARCHING,
                                 enter = fadeIn(), exit = fadeOut(),
                             ) {
