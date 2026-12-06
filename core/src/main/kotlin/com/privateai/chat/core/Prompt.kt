@@ -1,0 +1,62 @@
+package com.privateai.chat.core
+
+/** Locked prompts. Nothing here can be changed by the user. */
+object Prompt {
+    /** The locked system prompt, exactly as specified. */
+    const val SYSTEM_PROMPT =
+        "You are a helpful assistant. If you don't know, say I don't know. " +
+            "Do not guess dates, prices, news, or names. " +
+            "If the question needs new information, output NEED_SEARCH."
+
+    /** Short yes/no pre-check. Small models answer YES/NO more reliably than they remember a tag. */
+    const val CHECK_SYSTEM = "You classify questions. Answer with only YES or NO."
+
+    fun checkQuestion(question: String) =
+        "Is this question about recent events, prices or people? Answer YES or NO.\nQuestion: $question"
+
+    const val SEARCH_SYSTEM =
+        "You are a helpful assistant. Answer the question using only the search results below. " +
+            "If the results do not contain the answer, say I don't know. Keep the answer short. " +
+            "Do not invent facts, dates, prices or names."
+
+    /** Rough token estimate for budgeting history (about 3.5 characters per token for English). */
+    fun estimateTokens(text: String): Int = text.length / 3 + 4
+}
+
+data class Turn(val user: String, val assistant: String)
+
+/**
+ * Formats prompts in Qwen3's ChatML format with thinking switched off.
+ * Thinking is disabled the same way Qwen's own template does it (enable_thinking=false):
+ * the assistant turn starts with an empty think block.
+ */
+object QwenFormat {
+    private const val START = "<|im_start|>"
+    private const val END = "<|im_end|>"
+    const val NO_THINK_PREFIX = "<think>\n\n</think>\n\n"
+
+    fun build(system: String, history: List<Turn>, question: String): String = buildString {
+        append(START).append("system\n").append(system).append(END).append('\n')
+        for (t in history) {
+            append(START).append("user\n").append(t.user).append(END).append('\n')
+            append(START).append("assistant\n").append(t.assistant).append(END).append('\n')
+        }
+        append(START).append("user\n").append(question).append(END).append('\n')
+        append(START).append("assistant\n").append(NO_THINK_PREFIX)
+    }
+
+    /**
+     * Keeps the newest turns that fit in [tokenBudget]. Older turns are dropped first.
+     */
+    fun fitHistory(history: List<Turn>, tokenBudget: Int): List<Turn> {
+        var used = 0
+        val kept = ArrayDeque<Turn>()
+        for (t in history.asReversed()) {
+            val cost = Prompt.estimateTokens(t.user) + Prompt.estimateTokens(t.assistant) + 10
+            if (used + cost > tokenBudget) break
+            used += cost
+            kept.addFirst(t)
+        }
+        return kept.toList()
+    }
+}
