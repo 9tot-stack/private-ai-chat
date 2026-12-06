@@ -170,7 +170,7 @@ class ChatController(
         setBusy(Busy.THINKING)
 
         if (mode == Mode.NORMAL && ENABLE_YES_NO_CHECK && PrecheckFilter.shouldCheck(question)) {
-            val check = QwenFormat.build(Prompt.CHECK_SYSTEM, emptyList(), Prompt.checkQuestion(question))
+            val check = llm.formatPrompt(QwenFormat.messages(Prompt.CHECK_SYSTEM, emptyList(), Prompt.checkQuestion(question)))
             val verdict = runCatching { llm.generate(check, maxTokens = 3, temperature = 0f) { true } }.getOrDefault("")
             // Only a clear YES counts. Anything else (NO, empty, an error) means: answer.
             if (NeedSearchDetector.cleanThinking(verdict).trim().trimStart('*', '"', '\'').uppercase().startsWith("YES")) {
@@ -183,7 +183,7 @@ class ChatController(
         val system = base + Prompt.IDENTITY + memory.promptContext()
         val budget = contextSize() - MAX_NEW_TOKENS - Prompt.estimateTokens(system) - Prompt.estimateTokens(question) - 32
         val history = QwenFormat.fitHistory(historyTurns(), budget.coerceAtLeast(0))
-        val prompt = QwenFormat.build(system, history, question)
+        val prompt = llm.formatPrompt(QwenFormat.messages(system, history, question))
 
         val detector = NeedSearchDetector()
         val msgId = newId()
@@ -280,7 +280,7 @@ class ChatController(
         }
         setBusy(Busy.WRITING)
         val context = results.mapIndexed { i, r -> "[${i + 1}] ${r.title}\n${r.snippet}" }.joinToString("\n\n")
-        val prompt = QwenFormat.build(Prompt.SEARCH_SYSTEM + "\n\nSearch results:\n" + context, emptyList(), question)
+        val prompt = llm.formatPrompt(QwenFormat.messages(Prompt.SEARCH_SYSTEM + "\n\nSearch results:\n" + context, emptyList(), question))
         add(ChatMessage(msgId, Role.ASSISTANT, "", MessageKind.SEARCH_ANSWER, sources = results))
         val sb = StringBuilder()
         runCatching {

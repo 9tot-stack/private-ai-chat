@@ -158,10 +158,10 @@ class HonestyTest {
     @Test
     fun modelPickedByRam() {
         val gb = 1024L * 1024 * 1024
-        assertEquals(ModelSpec.QWEN3_1_7B, ModelCatalog.pick(5_600L * 1024 * 1024)) // a "6 GB" phone
-        assertEquals(ModelSpec.QWEN3_1_7B, ModelCatalog.pick(8 * gb))
+        assertEquals(ModelSpec.GEMMA4_E2B, ModelCatalog.pick(5_600L * 1024 * 1024)) // a "6 GB" phone
+        assertEquals(ModelSpec.GEMMA4_E2B, ModelCatalog.pick(8 * gb)) // Smart is never automatic
         assertEquals(ModelSpec.QWEN3_0_6B, ModelCatalog.pick(3_700L * 1024 * 1024)) // a "4 GB" phone
-        assertEquals(ModelSpec.QWEN3_0_6B, ModelCatalog.pick(8 * gb, ModelChoice.SMALL))
+        assertEquals(ModelSpec.QWEN3_0_6B, ModelCatalog.pick(8 * gb, ModelChoice.QWEN3_0_6B))
     }
 
     @Test

@@ -46,9 +46,18 @@ sealed interface ChatEffect {
     data class OpenUrl(val url: String) : ChatEffect
 }
 
+/** One message for the prompt. [role] is "system", "user" or "assistant". */
+data class PromptMessage(val role: String, val content: String)
+
 /** The local model. Implemented by LlamaCpp in the app, and by fakes in tests. */
 interface LlmEngine {
     val isReady: Boolean
+
+    /**
+     * Turns messages into the model's prompt text. The real engine uses the chat template stored in the
+     * model file (Qwen, Gemma, ...), with thinking switched off. The default is Qwen's format.
+     */
+    fun formatPrompt(messages: List<PromptMessage>): String = QwenFormat.fromMessages(messages)
 
     /**
      * Generates a reply for a fully formatted [prompt]. [onPiece] receives text as it is produced and

@@ -7,7 +7,8 @@ No account, no ads, no analytics, no trackers. The chat is encrypted and never l
 
 - **One chat only.** Open the app and you see the same chat. No chat list.
 - **Runs offline.** The model downloads once on first launch (with a progress bar), then the app works without internet.
-- **Picks the model for your phone.** 6 GB RAM or more: Qwen3 1.7B (about 1.2 GB). Less: Qwen3 0.6B (about 470 MB). You can change it in Settings.
+- **Picks the model for your phone.** 6 GB RAM or more: Google Gemma 4 E2B (about 2.6 GB). Less: Qwen3 0.6B (about 470 MB). In Settings you can also pick Gemma 4 E4B ("Smart", 8 GB+ RAM) or Qwen3 1.7B.
+- **Modern design.** Material You colors from your wallpaper (Android 12+), dark mode, Markdown in answers, suggestion chips, typing animation.
 - **Honest by design.** The AI says "I don't know" instead of guessing dates, prices, news or names (see below).
 - **Web search only with your permission:** Always Ask (default), Auto Search, or Never Search.
 - **Location off by default:** Never (default), Ask Every Time, or Only While Using App. Never in the background, never stored.
@@ -132,15 +133,19 @@ account, and the app needs no login, no billing code and no server. Google keeps
 
 | Model | File | Size | Used when |
 |-------|------|------|-----------|
-| Qwen3 1.7B | `Qwen_Qwen3-1.7B-Q4_0.gguf` | ~1.2 GB | 6 GB RAM or more |
-| Qwen3 0.6B | `Qwen_Qwen3-0.6B-Q4_0.gguf` | ~470 MB | less than 6 GB RAM |
+| Gemma 4 E2B (Google) | `gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf` | ~2.6 GB | Automatic on 6 GB RAM or more |
+| Gemma 4 E4B "Smart" (Google) | `gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf` | ~4.2 GB | Chosen in Settings, 8 GB RAM or more |
+| Qwen3 1.7B (Alibaba) | `Qwen_Qwen3-1.7B-Q4_0.gguf` | ~1.2 GB | Chosen in Settings |
+| Qwen3 0.6B (Alibaba) | `Qwen_Qwen3-0.6B-Q4_0.gguf` | ~470 MB | Automatic below 6 GB RAM |
 
-Downloaded from [bartowski's Qwen3 GGUF builds](https://huggingface.co/bartowski) on Hugging Face. Q4_0 is used because
-llama.cpp has fast Arm CPU kernels for it. Qwen3 is licensed under Apache 2.0.
+Gemma files come from [unsloth's QAT GGUF builds](https://huggingface.co/unsloth/gemma-4-e2b-it-qat-GGUF), Qwen files
+from [bartowski](https://huggingface.co/bartowski). The prompt format is read from the chat template inside each model
+file, so every model gets its correct format, with thinking switched off.
 
 Inference runs on the CPU. GPU/NPU support for llama.cpp on Android differs a lot between phones, so it is left for later.
 
 ## Licenses
 
 - llama.cpp: MIT
+- Gemma 4 models: Apache 2.0
 - Qwen3 models: Apache 2.0

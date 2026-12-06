@@ -48,6 +48,18 @@ object QwenFormat {
     private const val END = "<|im_end|>"
     const val NO_THINK_PREFIX = "<think>\n\n</think>\n\n"
 
+    fun fromMessages(messages: List<PromptMessage>): String = buildString {
+        for (m in messages) append(START).append(m.role).append('\n').append(m.content).append(END).append('\n')
+        append(START).append("assistant\n").append(NO_THINK_PREFIX)
+    }
+
+    /** system + history + question as role messages, for any model's chat template. */
+    fun messages(system: String, history: List<Turn>, question: String): List<PromptMessage> = buildList {
+        add(PromptMessage("system", system))
+        for (t in history) { add(PromptMessage("user", t.user)); add(PromptMessage("assistant", t.assistant)) }
+        add(PromptMessage("user", question))
+    }
+
     fun build(system: String, history: List<Turn>, question: String): String = buildString {
         append(START).append("system\n").append(system).append(END).append('\n')
         for (t in history) {
